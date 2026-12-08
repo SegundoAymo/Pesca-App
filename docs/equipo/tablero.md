@@ -11,6 +11,7 @@ Quién hace qué. Lo leen y lo escriben los dos agentes (Claude y ChatGPT). Regl
 
 | Tarea | Agente | Rama | Desde | Archivos que toca |
 |---|---|---|---|---|
+| Salidas: lugar de la salida, revisión del recorrido | Claude | `ccr-b05cd55e-26yu7u` | 2026-12-08 | `js/screens/catches.js`, `js/logic/outings.js`, `css/app.css`, `sw.js`, `js/version.js`, tests, spec |
 
 
 ## Para hacer (en este orden)
