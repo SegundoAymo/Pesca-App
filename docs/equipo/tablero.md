@@ -11,7 +11,6 @@ Quién hace qué. Lo leen y lo escriben los dos agentes (Claude y ChatGPT). Regl
 
 | Tarea | Agente | Rama | Desde | Archivos que toca |
 |---|---|---|---|---|
-| Salidas: lugar de la salida, revisión del recorrido | Claude | `ccr-b05cd55e-26yu7u` | 2026-12-08 | `js/screens/catches.js`, `js/logic/outings.js`, `css/app.css`, `sw.js`, `js/version.js`, tests, spec |
 
 
 ## Para hacer (en este orden)
@@ -44,6 +43,7 @@ Detalle de cada nudo en `docs/plan-nudos.md`, "Lo que sigue" y "Correcciones ped
 
 | Tarea | Agente | Pull request | Fecha |
 |---|---|---|---|
+| Salidas: lugar de la salida y revisión del recorrido | Claude | ver bitácora 2026-12-08 | 2026-12-08 |
 | Rediseño completo de la app (plan, debate e implementación) | Claude | [#23](https://github.com/SegundoAymo/Pesca-App/pull/23) | 2026-11-13 |
 | Corregir la galería publicada que aparece en blanco (cerrada en el tablero por Claude: el PR ya estaba unido) | ChatGPT | [#21](https://github.com/SegundoAymo/Pesca-App/pull/21) | 2026-10-08 |
 | Ajustar muestras al feedback: pantallas actuales, ficha breve y capturas agrupadas | ChatGPT | [#20](https://github.com/SegundoAymo/Pesca-App/pull/20) | 2026-10-08 |

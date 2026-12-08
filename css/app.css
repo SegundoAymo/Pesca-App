@@ -589,6 +589,13 @@ textarea { font: inherit; color: inherit; }
 .outing-head { font-size: 16px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--red); margin-right: 6px; vertical-align: middle; animation: blink 1.6s infinite; }
 @keyframes blink { 50% { opacity: .3; } }
+.place-line { display: flex; align-items: center; gap: 8px; margin: 0; flex-wrap: wrap; }
+.place-line > span { flex: 1; min-width: 120px; font-weight: 700; }
+.place-line small { display: block; font-weight: 400; }
+.btn.small-btn { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
+.flash { margin: 0; padding: 10px 12px; background: var(--yellow); border: 3px solid var(--black); border-radius: 10px; font-weight: 700; }
+.water-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.water-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plus-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .plus-one { min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 8px; background: var(--white); border: 3px solid var(--black); border-radius: 10px; font: inherit; text-align: left; cursor: pointer; }
 .plus-one svg { flex: none; width: 56px; height: auto; }

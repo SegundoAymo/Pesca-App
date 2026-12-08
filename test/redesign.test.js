@@ -215,3 +215,19 @@ test('cantidades: varios peces en una sola anotación', async () => {
   assert.equal(parseCount('2,5'), 1);
   assert.equal(parseCount(''), 1);
 });
+
+test('salidas: lugar de la salida y capturas que quedan en su salida', async () => {
+  const { placeOf, keepsOuting } = await import('../js/logic/outings.js');
+  const outings = [{ id: 'a', place: { lat: -35, lon: -59 } }, { id: 'b', active: true, place: null }];
+  assert.deepEqual(placeOf({ outingId: 'a', place: null }, outings), { lat: -35, lon: -59 });
+  assert.deepEqual(placeOf({ outingId: 'a', place: { lat: -34, lon: -58 } }, outings), { lat: -34, lon: -58 });
+  assert.equal(placeOf({ outingId: 'b' }, outings), null);
+  assert.equal(placeOf({}, outings), null);
+  // Una salida pasada: sus capturas tienen otra fecha que hoy y tienen que quedar en ella.
+  assert.equal(keepsOuting({ active: false }, 'otro', false), true);
+  assert.equal(keepsOuting({ active: false }, 'sin', false), false);
+  assert.equal(keepsOuting({ active: true }, 'ahora', false), true);
+  assert.equal(keepsOuting({ active: true }, 'otro', false), false);
+  assert.equal(keepsOuting({ active: true }, 'otro', true), true);
+  assert.equal(keepsOuting(null, 'ahora', false), false);
+});

@@ -10,7 +10,7 @@ import { load, save } from '../store.js';
 import { todayAR, dayKey } from '../logic/dates.js';
 import { cachedDays, cachedPressureDeltas, getCachedForecast, NAVARRO } from '../weather-service.js';
 import { catchConditions, summarize } from '../logic/conditions.js';
-import { activeOuting, catchesOf, allOutings, outingStats, measuredWater, qty, fishCount } from '../logic/outings.js';
+import { activeOuting, catchesOf, allOutings, outingStats, measuredWater, qty, fishCount, placeOf, keepsOuting } from '../logic/outings.js';
 import { scoreWord } from '../logic/labels.js';
 import { pickOnMap } from '../map-picker.js';
 import { windDir, SKY_TEXT } from '../logic/weather.js';
@@ -53,6 +53,39 @@ function updateOuting(id, fn) {
   setOutings(list);
   return o;
 }
+
+// Lugar de la salida (pedido del 08/12/2026). Al empezar una salida se busca solo dónde está el
+// teléfono: la persona ya está en el lugar. Si no hay permiso, puede marcarlo a mano.
+let locating = null;
+let locateMsg = '';
+// One-time message after saving ("Guardado: tararira × 5").
+let flash = '';
+const takeFlash = () => { const f = flash; flash = ''; return f ? `<p class="flash" role="status">${esc(f)}</p>` : ''; };
+
+function setOutingPlace(id, place) {
+  updateOuting(id, (x) => {
+    x.place = place;
+    if (x.active) x.conditions = outingConditions(x.date, x.start, place); // sunrise and sunset depend on the place
+  });
+}
+
+function hereNow(ok, fail) {
+  if (!('geolocation' in navigator)) { fail('El teléfono no da la ubicación: marcala en el mapa.'); return; }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => ok({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+    () => fail('Sin permiso de ubicación: podés marcarla en el mapa.'),
+    { timeout: 15000, maximumAge: 300000, enableHighAccuracy: true },
+  );
+}
+
+function locateOuting(id) {
+  locating = id;
+  locateMsg = '';
+  hereNow((pl) => { locating = null; setOutingPlace(id, pl); refreshList(); }, (m) => { locating = null; locateMsg = m; refreshList(); });
+}
+
+const fmtPlace = (pl) => `${pl.lat.toFixed(4)}, ${pl.lon.toFixed(4)}`;
+const geoLink = (pl, text) => `<a class="btn white block" href="geo:${pl.lat},${pl.lon}?q=${pl.lat},${pl.lon}">${glyph('pin', 24)} ${text}</a>`;
 
 export function countFor(species) {
   return fishCount(getCatches().filter((c) => c.species === species));
@@ -197,8 +230,15 @@ function outingCard() {
     const name = SPECIES.find((x) => x.id === id)?.name || 'Sin identificar';
     return `<button type="button" class="plus-one" data-plus="${id}" aria-label="Sumar 1 ${esc(name.toLowerCase())} (van ${k})">${id ? fishArt(id, 56) : glyph('fish', 30)}<span class="po-name">${esc(name)}<small>van ${k}</small></span><span class="po-add">+1</span></button>`;
   }).join('');
+  const placeLine = o.place
+    ? `<p class="place-line">${glyph('pin', 22)}<span>Lugar de la salida guardado</span><button type="button" class="btn white small-btn" data-omap>Cambiar</button></p>`
+    : locating === o.id
+      ? `<p class="place-line">${glyph('pin', 22)}<span>Buscando el lugar…</span></p>`
+      : `<div class="place-line">${glyph('pin', 22)}<span>Sin lugar${locateMsg ? `<small>${esc(locateMsg)}</small>` : ''}</span><button type="button" class="btn white small-btn" data-ohere>Donde estoy</button><button type="button" class="btn white small-btn" data-omap>Mapa</button></div>`;
   return `<section class="outing-card live" aria-label="Salida en curso">
+    ${takeFlash()}
     <p class="outing-head"><span class="dot" aria-hidden="true"></span><strong>Salida en curso</strong> desde las ${esc(o.start)} · ${n === 0 ? 'todavía sin pesca' : fishWord(n)}${w != null ? ` · agua ${String(w).replace('.', ',')} °C` : ''}</p>
+    ${placeLine}
     <a class="btn yellow block big-cta" href="#/peces/capturas/nueva">${glyph('fish', 28)}<span>Saqué un pez</span></a>
     ${plus ? `<p class="mini-title">Otro igual: un toque y listo</p><div class="plus-grid">${plus}</div><p class="small muted" data-plus-msg aria-live="polite"></p><a class="btn white block" href="#/peces/capturas/salida/${o.id}">Ver lo anotado</a>` : ''}
     <form class="water-row" data-water><label class="field"><span>Agua en la superficie (°C)</span><input class="input" name="c" inputmode="decimal" placeholder="Ej. 19,5" autocomplete="off"></label><button class="btn white" type="submit">Anotar</button></form>
@@ -218,6 +258,7 @@ function outingRow(o) {
 function list(view = 'salidas') {
   const catches = getCatches();
   const outs = allOutings(getOutings(), catches).filter((o) => !o.implicit);
+  const live = activeOuting(getOutings());
   const groups = groupCatches(catches);
   const seg = `<div class="seg"><a href="#/peces/capturas" data-replace class="${view === 'salidas' ? 'on' : ''}">Por salida</a><a href="#/peces/capturas/especies" data-replace class="${view === 'especies' ? 'on' : ''}">Por especie</a></div>`;
   const loose = catches.filter((c) => !c.outingId);
@@ -229,6 +270,7 @@ function list(view = 'salidas') {
   const hasData = catches.some((c) => c.conditions) || getOutings().some((o) => !o.active);
   const body = `${tabs('capturas')}
     ${outingCard()}
+    ${live ? '' : takeFlash()}
     ${hasData ? `<a class="big slim" href="#/peces/capturas/datos">${glyph('calendar-season', 36)}<span class="label">Tus mejores días<small>En qué condiciones salís y pescás más</small></span><span class="go">${ICON.chevron}</span></a>` : ''}
     ${outs.length || catches.length ? seg : ''}
     ${view === 'especies' ? bySpecies : bySalida}
@@ -238,7 +280,14 @@ function list(view = 'salidas') {
     html: screen('Peces', body),
     mount(root, ctx) {
       root.querySelectorAll('[data-photo]').forEach((img) => showPhoto(img, img.dataset.photo));
-      root.querySelector('[data-start]')?.addEventListener('click', () => { startOuting(); navigator.storage?.persist?.().catch(() => {}); refreshList(); });
+      root.querySelector('[data-start]')?.addEventListener('click', () => { const o = startOuting(); navigator.storage?.persist?.().catch(() => {}); locateOuting(o.id); refreshList(); });
+      root.querySelector('[data-ohere]')?.addEventListener('click', () => { const o = activeOuting(getOutings()); if (o) { locateOuting(o.id); refreshList(); } });
+      root.querySelector('[data-omap]')?.addEventListener('click', async () => {
+        const o = activeOuting(getOutings());
+        if (!o) return;
+        const pl = await pickOnMap(o.place || mapStart());
+        if (pl) { setOutingPlace(o.id, { lat: pl.lat, lon: pl.lon }); locateMsg = ''; refreshList(); }
+      });
       root.querySelectorAll('[data-plus]').forEach((b) => b.addEventListener('click', () => {
         const o = activeOuting(getOutings());
         if (!o) return;
@@ -352,7 +401,7 @@ function form(params, ctx) {
       : { key, count: '1', species: params[0] && params[0] !== 'editar' ? params[0] : null, when: 'ahora', date: n.date, time: n.time, lengthCm: '', weightKg: '', note: '', place: null, photo: null, hasPhoto: false, waterC: '' };
     if (!existing) {
       const o = activeOuting(getOutings());
-      if (o) { draft.outingId = o.id; draft.place = o.place || null; const w = measuredWater(o); if (w != null) draft.waterC = String(w).replace('.', ','); }
+      if (o) { draft.outingId = o.id; draft.place = null; const w = measuredWater(o); if (w != null) draft.waterC = String(w).replace('.', ','); }
     }
   }
   const outing = draft.outingId ? getOutings().find((o) => o.id === draft.outingId) : null;
@@ -396,7 +445,7 @@ function form(params, ctx) {
       ${draft.when !== 'sin' ? `<div class="cond-preview"><p class="mini-title">Se guardan las condiciones de ese momento</p><div data-preview-cond>${preview || '<p class="small muted">Elegí la fecha.</p>'}</div>
         <p class="small muted">Luna, agua y temporada se calculan siempre. Temperatura, viento y presión, solo si hay pronóstico guardado de ese día (los últimos 2 días y los próximos).</p></div>` : '<p class="small muted">Sin fecha no se guardan condiciones ni entra en tus datos de los mejores días.</p>'}
       <label class="field"><span>Agua en la superficie (°C, opcional)</span><input class="input" name="waterC" inputmode="decimal" value="${esc(draft.waterC ?? '')}" placeholder="Si llevás termómetro" autocomplete="off"></label>
-      <div class="place-pick" data-place>${placeHtml()}</div>
+      <div data-place>${placeBlock(draft.place, outing?.place || null)}</div>
       <label class="field"><span>Nota</span><textarea class="input" name="note" rows="2" maxlength="300">${esc(draft.note)}</textarea></label>
         ${existing ? '' : '<button type="submit" class="btn yellow block">Guardar</button>'}
       </details>
@@ -442,7 +491,7 @@ function form(params, ctx) {
         sync();
       }));
       root.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => { sync(); draft.species = b.dataset.sp || null; ctx.refresh(); }));
-      bindPlace(root, ctx);
+      bindPlace(root, { get: () => draft.place, set: (pl) => { sync(); draft.place = pl; ctx.refresh(); }, around: () => draft.place || outing?.place || mapStart() });
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
         sync();
@@ -457,7 +506,7 @@ function form(params, ctx) {
           weightKg: parseNumber(draft.weightKg),
           note: (draft.note || '').trim(),
           place: draft.place || null,
-          outingId: draft.outingId && (draft.when === 'ahora' || existing) ? draft.outingId : null,
+          outingId: keepsOuting(outing, draft.when, !!existing) ? draft.outingId : null,
           waterC: parseTemp(draft.waterC),
           hasPhoto: !!(draft.photo || (draft.hasPhoto && !draft.removePhoto)),
           conditions: draft.when === 'sin' ? null : conditions(draft),
@@ -472,6 +521,15 @@ function form(params, ctx) {
         navigator.storage?.persist?.().catch(() => {}); // ask Chrome not to clear them on its own
         draft = null;
         if (msg) alert(msg);
+        const home = item.outingId && !existing ? getOutings().find((o) => o.id === item.outingId) : null;
+        if (home) {
+          // Back to the outing, ready for the next one (pedido del 08/12/2026: menos pasos).
+          const name = SPECIES.find((x) => x.id === item.species)?.name || 'Sin identificar';
+          flash = `Guardado: ${name.toLowerCase()}${item.count > 1 ? ` × ${item.count}` : ''}.`;
+          const target = home.active ? 'peces/capturas' : `peces/capturas/salida/${home.id}`;
+          if (ctx.previous?.() === `#/${target}`) ctx.back(); else ctx.go(target, { replace: true });
+          return;
+        }
         ctx.go(`peces/capturas/${id}`, { replace: true });
       });
     },
@@ -479,14 +537,22 @@ function form(params, ctx) {
   };
 }
 
-function placeHtml() {
-  if (draft.place) {
-    return `${glyph('pin', 28)}<span class="place-txt"><strong>Ubicación guardada</strong><small>${draft.place.lat.toFixed(4)}, ${draft.place.lon.toFixed(4)}</small></span><button type="button" class="btn white" data-noplace>Quitar</button>`;
+/**
+ * Place picker. place: own point or null. inherited: the outing's point, used when there is no
+ * own point. Returns the HTML; bindPlace wires it.
+ */
+function placeBlock(place, inherited = null) {
+  const buttons = (map) => `<div class="two"><button type="button" class="btn white block" data-here>Donde estoy ahora</button><button type="button" class="btn white block" data-onmap>${map}</button></div>`;
+  const msg = '<p class="small muted" data-place-msg aria-live="polite"></p>';
+  if (place) {
+    return `<div class="place-pick">${glyph('pin', 28)}<span class="place-txt"><strong>${inherited ? 'Otro punto' : 'Lugar guardado'}</strong><small>${fmtPlace(place)}</small></span><button type="button" class="btn white" data-noplace>${inherited ? 'Usar el de la salida' : 'Quitar'}</button></div>
+      ${buttons('Mover en el mapa')}${msg}`;
   }
-  return `<p class="mini-title">${glyph('pin', 22)} Ubicación (opcional)</p>
-    <div class="two"><button type="button" class="btn white block" data-here>Donde estoy ahora</button>
-    <button type="button" class="btn white block" data-onmap>Marcar en el mapa</button></div>
-    <p class="small muted" data-place-msg aria-live="polite"></p>`;
+  if (inherited) {
+    return `<div class="place-pick">${glyph('pin', 28)}<span class="place-txt"><strong>Lugar de la salida</strong><small>¿Fue en otro punto? Marcalo:</small></span></div>
+      ${buttons('Marcar en el mapa')}${msg}`;
+  }
+  return `<p class="mini-title">${glyph('pin', 22)} Lugar (opcional)</p>${buttons('Marcar en el mapa')}${msg}`;
 }
 
 /** Where the map opens: the phone's place if it is known, else the place of the forecast, else Navarro. */
@@ -497,22 +563,17 @@ function mapStart() {
   return f?.place || NAVARRO;
 }
 
-function bindPlace(root, ctx) {
+function bindPlace(root, { get, set, around }) {
   const msg = root.querySelector('[data-place-msg]');
   root.querySelector('[data-here]')?.addEventListener('click', () => {
-    if (!('geolocation' in navigator)) { msg.textContent = 'El teléfono no da la ubicación: marcala en el mapa.'; return; }
-    msg.textContent = 'Buscando la ubicación…';
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { draft.place = { lat: pos.coords.latitude, lon: pos.coords.longitude }; ctx.refresh(); },
-      () => { msg.textContent = 'Sin permiso de ubicación: podés marcarla en el mapa.'; },
-      { timeout: 15000, maximumAge: 300000, enableHighAccuracy: true },
-    );
+    if (msg) msg.textContent = 'Buscando la ubicación…';
+    hereNow(set, (m) => { if (msg) msg.textContent = m; });
   });
   root.querySelector('[data-onmap]')?.addEventListener('click', async () => {
-    const p = await pickOnMap(draft.place || mapStart());
-    if (p) { draft.place = { lat: p.lat, lon: p.lon }; ctx.refresh(); }
+    const pl = await pickOnMap(get() || around());
+    if (pl) set({ lat: pl.lat, lon: pl.lon });
   });
-  root.querySelector('[data-noplace]')?.addEventListener('click', () => { draft.place = null; ctx.refresh(); });
+  root.querySelector('[data-noplace]')?.addEventListener('click', () => set(null));
 }
 
 function detail(c, ctx) {
@@ -525,7 +586,8 @@ function detail(c, ctx) {
     <div class="chips">${qty(c) > 1 ? chip(fishWord(qty(c)), 'cat', { icon: glyph('fish', 20) }) : ''}${c.lengthCm ? chip(`${String(c.lengthCm).replace('.', ',')} cm`, '', { icon: glyph('ruler', 20) }) : ''}${c.weightKg ? chip(`${String(c.weightKg).replace('.', ',')} kg`, '', { icon: glyph('scale', 20) }) : ''}</div>
     ${c.conditions ? `<h2 class="block-title">Condiciones</h2>${conditionChips(c.conditions)}` : '<p class="small muted">Sin fecha: no hay condiciones guardadas.</p>'}
     ${c.note ? `<p>${esc(c.note)}</p>` : ''}
-    ${c.place ? `<a class="btn white block" href="geo:${c.place.lat},${c.place.lon}?q=${c.place.lat},${c.place.lon}">${glyph('pin', 24)} Abrir en el mapa</a>` : ''}
+    ${placeOf(c, getOutings()) ? geoLink(placeOf(c, getOutings()), c.place ? 'Abrir en el mapa' : 'Abrir en el mapa (lugar de la salida)') : ''}
+    ${c.outingId && getOutings().some((o) => o.id === c.outingId) ? `<a class="btn white block" href="#/peces/capturas/salida/${c.outingId}">Ver la salida</a>` : ''}
     ${s ? `<a class="btn white block" href="#/peces/${s.id}">Ficha de la ${esc(s.name.toLowerCase())}</a>` : ''}
     <div class="two"><a class="btn block" href="#/peces/capturas/editar/${c.id}">Editar</a><button type="button" class="btn white block" data-del>Borrar</button></div>
     <p class="small muted">Se guarda solo en este teléfono.</p>`;
@@ -545,29 +607,82 @@ function detail(c, ctx) {
   };
 }
 
-function pastOuting(ctx) {
-  const n = nowAR();
-  const body = `<form class="catch-form" data-past>
-      <label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${esc(n.date)}" max="${esc(n.date)}" required></label>
-      <div class="two"><label class="field"><span>Desde (opcional)</span><input class="input" type="time" name="start"></label><label class="field"><span>Hasta (opcional)</span><input class="input" type="time" name="end"></label></div>
-      <label class="field"><span>Agua en la superficie (°C, opcional)</span><input class="input" name="c" inputmode="decimal" autocomplete="off"></label>
-      <p class="mini-title">¿Sacaste algo?</p>
+// Draft of the outing form (past outing or editing one); kept while the map is open.
+let outDraft = null;
+
+/** New past outing (o = null) or editing an outing. */
+function outingForm(o, ctx) {
+  const key = o ? o.id : 'new';
+  if (!outDraft || outDraft.key !== key) {
+    const n = nowAR();
+    outDraft = o
+      ? { key, date: o.date, start: o.start || '', end: o.end || '', place: o.place || null, water: [...(o.water || [])], c: '' }
+      : { key, date: n.date, start: '', end: '', place: null, water: [], c: '' };
+  }
+  const d = outDraft;
+  const live = o?.active;
+  const waterList = d.water.length ? `<ul class="water-list">${d.water.map((x, i) => `<li><span>${x.time ? `${esc(x.time)} · ` : ''}${String(x.c).replace('.', ',')} °C</span><button type="button" class="btn white small-btn" data-delw="${i}" aria-label="Borrar esta medición">Borrar</button></li>`).join('')}</ul>` : '';
+  const body = `<form class="catch-form" data-out novalidate>
+      ${live ? '' : `<label class="field"><span>Fecha</span><input class="input" type="date" name="date" value="${esc(d.date)}" max="${esc(nowAR().date)}" required></label>`}
+      <div class="two"><label class="field"><span>Desde${live ? '' : ' (opcional)'}</span><input class="input" type="time" name="start" value="${esc(d.start)}"></label>${live ? '' : `<label class="field"><span>Hasta (opcional)</span><input class="input" type="time" name="end" value="${esc(d.end)}"></label>`}</div>
+      <h2 class="block-title">Lugar</h2>
+      <div data-place>${placeBlock(d.place)}</div>
+      <p class="small muted">Las capturas de la salida usan este lugar, salvo que marques otro punto en cada una.</p>
+      <h2 class="block-title">Agua en la superficie</h2>
+      ${waterList}
+      <label class="field"><span>${d.water.length ? 'Otra medición' : 'Temperatura'} (°C, opcional)</span><input class="input" name="c" inputmode="decimal" value="${esc(d.c)}" placeholder="Si llevaste termómetro" autocomplete="off"></label>
+      ${o ? '<button type="submit" class="btn yellow block big-cta" value="save">Guardar</button>'
+    : `<p class="mini-title">¿Sacaste algo?</p>
       <div class="two"><button type="submit" class="btn white block" value="no">No, sin pesca</button><button type="submit" class="btn yellow block" value="si">Sí, anotar capturas</button></div>
-      <p class="small muted">Se guardan la luna, el agua estimada y, si hay pronóstico guardado de ese día, el tiempo.</p>
+      <p class="small muted">Se guardan la luna, el agua estimada y, si hay pronóstico guardado de ese día (los últimos 2 días), el tiempo.</p>`}
+      <p class="small" data-out-msg aria-live="polite"></p>
     </form>`;
   return {
-    title: 'Salida pasada',
-    html: screen('Salida pasada', body, 'Mis capturas'),
+    title: o ? 'Editar salida' : 'Salida pasada',
+    html: screen(o ? 'Editar salida' : 'Salida pasada', body, o ? 'Salida' : 'Mis capturas'),
     mount(root) {
-      const f = root.querySelector('[data-past]');
+      const f = root.querySelector('[data-out]');
+      const sync = () => { for (const k of ['date', 'start', 'end', 'c']) if (f[k]) d[k] = f[k].value; };
+      f.addEventListener('input', sync);
+      bindPlace(root, { get: () => d.place, set: (pl) => { sync(); d.place = pl; ctx.refresh(); }, around: mapStart });
+      root.querySelectorAll('[data-delw]').forEach((b) => b.addEventListener('click', () => { sync(); d.water.splice(Number(b.dataset.delw), 1); ctx.refresh(); }));
       f.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (!f.date.value) return;
-        const c = parseTemp(f.c.value);
-        const o = { id: `s${Date.now()}`, date: f.date.value, start: f.start.value || '', end: f.end.value || '', place: null, water: c != null ? [{ time: f.start.value || '', c }] : [], active: false, conditions: outingConditions(f.date.value, f.start.value || '', null) };
-        setOutings([...getOutings(), o]);
-        if (e.submitter?.value === 'si') { draft = { key: 'new', species: null, when: 'otro', date: o.date, time: o.start, lengthCm: '', weightKg: '', note: '', place: null, photo: null, hasPhoto: false, waterC: c != null ? String(c) : '', outingId: o.id }; ctx.go('peces/capturas/nueva', { replace: true }); }
-        else ctx.go(`peces/capturas/salida/${o.id}`, { replace: true });
+        sync();
+        const msg = root.querySelector('[data-out-msg]');
+        if (!live && !d.date) { msg.textContent = 'Falta la fecha.'; return; }
+        const c = parseTemp(d.c);
+        if (d.c.trim() && c == null) { msg.textContent = 'La temperatura del agua tiene que estar entre 0 y 40 °C.'; f.c.focus(); return; }
+        const water = c != null ? [...d.water, { time: live ? nowAR().time : d.start || '', c }] : d.water;
+        if (o) {
+          updateOuting(o.id, (x) => {
+            const moved = x.date !== d.date || (x.start || '') !== d.start || JSON.stringify(x.place || null) !== JSON.stringify(d.place);
+            if (!live) { x.date = d.date; x.end = d.end; }
+            x.start = d.start || x.start;
+            x.place = d.place;
+            x.water = water;
+            // Recalculate only if something that changes them changed: an old forecast may be gone.
+            if (moved) {
+              const fresh = outingConditions(x.date, x.start, x.place);
+              for (const k of ['temp', 'sky', 'wind', 'windWord', 'gust', 'windDir', 'rain', 'pressure', 'pressureDelta', 'pressureWord']) if (fresh[k] == null && x.conditions?.[k] != null && x.date === o.date) fresh[k] = x.conditions[k];
+              x.conditions = fresh;
+            }
+          });
+          outDraft = null;
+          flash = 'Salida guardada.';
+          ctx.back();
+          return;
+        }
+        const out = { id: `s${Date.now()}`, date: d.date, start: d.start, end: d.end, place: d.place, water, active: false, conditions: outingConditions(d.date, d.start, d.place) };
+        setOutings([...getOutings(), out]);
+        outDraft = null;
+        if (e.submitter?.value === 'si') {
+          draft = { key: 'new', count: '1', species: null, when: 'otro', date: out.date, time: out.start, lengthCm: '', weightKg: '', note: '', place: null, photo: null, hasPhoto: false, waterC: c != null ? String(c).replace('.', ',') : '', outingId: out.id };
+          ctx.go('peces/capturas/nueva', { replace: true });
+        } else {
+          flash = 'Salida sin pesca anotada. Sirve para comparar.';
+          ctx.go(`peces/capturas/salida/${out.id}`, { replace: true });
+        }
       });
     },
   };
@@ -577,13 +692,18 @@ function outingDetail(o, ctx) {
   const cs = catchesOf(o, getCatches());
   const nf = fishCount(cs);
   const w = (o.water || []).map((x) => `${x.time ? `${x.time}: ` : ''}${String(x.c).replace('.', ',')} °C`).join(' · ');
-  const body = `<h2 class="h2">${esc(fmtDate(o))}${o.start ? ` · ${esc(o.start)}${o.end ? `–${esc(o.end)}` : ''}` : ''}</h2>
+  const own = cs.filter((c) => c.place).length;
+  const body = `${takeFlash()}
+    <h2 class="h2">${o.active ? '<span class="dot" aria-hidden="true"></span>En curso · ' : ''}${esc(fmtDate(o))}${o.start ? ` · ${esc(o.start)}${o.end ? `–${esc(o.end)}` : ''}` : ''}</h2>
     <p>${nf ? fishWord(nf) : '<strong>Sin pesca.</strong> Queda anotada para comparar.'}</p>
+    <button type="button" class="btn yellow block big-cta" data-add>${glyph('fish', 28)}<span>${cs.length ? 'Agregar otra captura' : 'Agregar una captura'}</span></button>
+    ${cs.length ? `<h2 class="block-title">Capturas</h2>${cs.map(catchRow).join('')}` : ''}
+    <h2 class="block-title">Lugar</h2>
+    ${o.place ? `${geoLink(o.place, 'Abrir en el mapa')}${own ? `<p class="small muted">${own === 1 ? '1 captura tiene' : `${own} capturas tienen`} su propio punto.</p>` : ''}` : '<p class="small muted">Sin lugar. Podés agregarlo en Editar salida.</p>'}
     ${w ? `<p class="small">Agua medida en la superficie: ${esc(w)}</p>` : ''}
     ${o.conditions ? `<h2 class="block-title">Condiciones al salir</h2>${conditionChips(o.conditions)}` : ''}
-    ${cs.length ? `<h2 class="block-title">Capturas</h2>${cs.map(catchRow).join('')}` : ''}
-    <button type="button" class="btn white block" data-add>Agregar una captura a esta salida</button>
-    <button type="button" class="btn white block" data-del>Borrar la salida</button>`;
+    <div class="two"><a class="btn block" href="#/peces/capturas/salida/${o.id}/editar">Editar salida</a><button type="button" class="btn white block" data-del>Borrar</button></div>
+    ${o.active ? '<button type="button" class="btn block" data-end>Terminar salida</button>' : ''}`;
   return {
     title: 'Salida',
     html: screen('Salida', body, 'Mis capturas'),
@@ -591,13 +711,19 @@ function outingDetail(o, ctx) {
       root.querySelectorAll('[data-photo]').forEach((img) => showPhoto(img, img.dataset.photo));
       root.querySelector('[data-add]').addEventListener('click', () => {
         const wm = measuredWater(o);
-        draft = { key: 'new', species: null, when: o.active ? 'ahora' : 'otro', date: o.date, time: o.start, lengthCm: '', weightKg: '', note: '', place: o.place || null, photo: null, hasPhoto: false, waterC: wm != null ? String(wm) : '', outingId: o.id };
+        draft = { key: 'new', count: '1', species: null, when: o.active ? 'ahora' : 'otro', date: o.date, time: o.start, lengthCm: '', weightKg: '', note: '', place: null, photo: null, hasPhoto: false, waterC: wm != null ? String(wm).replace('.', ',') : '', outingId: o.id };
         ctx.go('peces/capturas/nueva');
+      });
+      root.querySelector('[data-end]')?.addEventListener('click', () => {
+        if (!confirm(nf ? '¿Terminar la salida?' : '¿Terminar la salida sin pesca? Queda anotada igual: sirve para comparar.')) return;
+        updateOuting(o.id, (x) => { x.active = false; x.end = nowAR().time; });
+        ctx.refresh();
       });
       root.querySelector('[data-del]').addEventListener('click', () => {
         if (!confirm(cs.length ? '¿Borrar la salida? Las capturas quedan como sueltas.' : '¿Borrar la salida?')) return;
+        // Catches that used the place of the outing keep it as their own.
+        setCatches(getCatches().map((c) => (c.outingId === o.id ? { ...c, outingId: null, place: c.place || o.place || null } : c)));
         setOutings(getOutings().filter((x) => x.id !== o.id));
-        setCatches(getCatches().map((c) => (c.outingId === o.id ? { ...c, outingId: null } : c)));
         ctx.go('peces/capturas', { replace: true });
       });
     },
@@ -640,9 +766,10 @@ export function render(params, ctx) {
   refreshList = ctx.refresh;
   if (params[0] === 'datos') return stats(params[1] || '');
   if (params[0] === 'especies') return list('especies');
-  if (params[0] === 'salida-pasada') return pastOuting(ctx);
+  if (params[0] === 'salida-pasada') return outingForm(null, ctx);
   if (params[0] === 'salida') {
     const o = getOutings().find((x) => x.id === params[1]);
+    if (o && params[2] === 'editar') return outingForm(o, ctx);
     return o ? outingDetail(o, ctx) : list();
   }
   if (params[0] === 'nueva') return form(params.slice(1), ctx);

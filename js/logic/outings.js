@@ -77,3 +77,23 @@ export function outingStats(outings) {
     { title: 'Mes', rows: group((o) => (c(o).month ? MONTHS[c(o).month - 1] : null), MONTHS) },
   ].filter((s) => s.rows.length);
 }
+
+/**
+ * Where a catch was: its own point, or else the place of its outing (pedido del 08/12/2026:
+ * la salida tiene lugar y sus capturas lo usan salvo que se marque otro punto). Or null.
+ */
+export function placeOf(c, outings) {
+  if (c.place) return c.place;
+  const o = c.outingId ? outings.find((x) => x.id === c.outingId) : null;
+  return o?.place || null;
+}
+
+/**
+ * Whether a catch saved from the form stays in its outing. During an outing in progress it
+ * stays if it is "now"; in a finished outing, if it has a date; when editing, always.
+ */
+export function keepsOuting(outing, when, editing) {
+  if (!outing) return false;
+  if (editing) return true;
+  return outing.active ? when === 'ahora' : when !== 'sin';
+}
