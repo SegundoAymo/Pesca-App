@@ -43,6 +43,7 @@ Detalle de cada nudo en `docs/plan-nudos.md`, "Lo que sigue" y "Correcciones ped
 
 | Tarea | Agente | Pull request | Fecha |
 |---|---|---|---|
+| Salidas: lugar de la salida y revisión del recorrido | Claude | ver bitácora 2026-12-08 | 2026-12-08 |
 | Rediseño completo de la app (plan, debate e implementación) | Claude | [#23](https://github.com/SegundoAymo/Pesca-App/pull/23) | 2026-11-13 |
 | Corregir la galería publicada que aparece en blanco (cerrada en el tablero por Claude: el PR ya estaba unido) | ChatGPT | [#21](https://github.com/SegundoAymo/Pesca-App/pull/21) | 2026-10-08 |
 | Ajustar muestras al feedback: pantallas actuales, ficha breve y capturas agrupadas | ChatGPT | [#20](https://github.com/SegundoAymo/Pesca-App/pull/20) | 2026-10-08 |

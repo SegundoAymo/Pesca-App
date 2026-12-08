@@ -15,6 +15,12 @@ Formato de cada entrada:
 
 ---
 
+## 2026-12-08 — Claude — Salidas: lugar y revisión del recorrido
+- Rama y pull request: `ccr-b05cd55e-26yu7u` (ver PR a `main`).
+- Qué se hizo: pedido del usuario: lugar de la salida (también sin pesca) y capturas que lo usan por defecto con opción de otro punto. Revisión del recorrido: corregido que las capturas de una salida pasada quedaban sueltas; vuelta a la salida después de guardar; "Editar salida" (fecha, horas, lugar, borrar mediciones de agua); "Terminar salida" y "Agregar otra captura" en el detalle; "Ver la salida" desde la captura. Versión v17.
+- Pruebas: `node --test` (62 pasan) y recorrido en el navegador con ubicación simulada (7 pasos, sin errores).
+- Qué quedó pendiente o a medias: un mapa con todas las salidas y capturas marcadas (no pedido).
+
 ## 2026-11-19 — Claude — Cantidades de peces en una anotación
 - Rama y pull request: `ccr-b05cd55e-26yu7u` (ver PR a `main`).
 - Qué se hizo: pedido del usuario: cargar varios peces chicos sin foto ni datos de cada uno. Campo `count` en la captura, contador − / + en el formulario, botones "+1" por especie en la salida en curso (`addOne`), "Ver lo anotado". Totales en peces en Inicio, lista, por especie, salida y Tus mejores días (`qty`, `fishCount` en `js/logic/outings.js`; `summarize` pondera por cantidad). Versión v16.

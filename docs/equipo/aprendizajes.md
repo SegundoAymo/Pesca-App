@@ -45,3 +45,5 @@ Las reglas numeradas de dibujo (hasta la 40) están en `docs/spec.md`, "Control 
 - **2026-11-13, Claude — Clases CSS genéricas chocan.** Una clase `.block` nueva (secciones) pisó a `.btn.block` (botón ancho) y apiló el ícono sobre el texto. **Regla:** nombres de clase específicos (`.sblock`) y mirar capturas de pantallas con botones después de agregar CSS.
 - **2026-11-13, Claude — Historial con "volver" adivinado.** Detectar "atrás" comparando con la pantalla anterior falla en ciclos (Calendario → Bagre → Calendario). **Regla:** cada entrada del historial guarda su índice en `history.state` (`js/app.js`).
 - **2026-10, Claude — Versión nueva que el teléfono no baja.** **Regla:** al cambiar dibujos o la app, subir `VERSION` en `sw.js`.
+
+- **2026-12-08 — Claude — Probar todos los caminos de un formulario que se reusa.** Las capturas cargadas desde una salida pasada se guardaban sueltas: la condición para mantener la salida solo pensaba en la salida en curso ("Ahora"). La prueba en el navegador solo cubría la salida en curso. Regla: cuando un formulario se abre desde varios lugares, probar cada entrada y mirar lo guardado, no solo la pantalla.
